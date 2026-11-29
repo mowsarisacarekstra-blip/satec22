@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steam Yorumundan Oyunu Tahmin Et</title>
+<style>
+:root{--bg:#0e141b;--p:#1b2838;--p2:#243447;--t:#e6edf3;--m:#8b98a5;--a:#66c0f4;--g:#5ba32b;--r:#e5534b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+[hidden]{display:none!important}
+h1{font-size:1.5rem;margin:.4em 0}
+input,button{font:inherit;border-radius:8px;border:1px solid #2f4257;background:var(--p2);color:var(--t);padding:10px 12px;width:100%;margin:4px 0}
+button{cursor:pointer;width:auto}
+button.pri{background:var(--g);border-color:var(--g);color:#fff;font-weight:700}
+button:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:8px}.row input{flex:1}
+.card,.rev,#rv{background:var(--p);border-radius:12px;padding:12px;margin:8px 0}
+.rev{border-left:4px solid;animation:in .5s ease-out}
+.rev.up{border-color:var(--g)}.rev.dn{border-color:var(--r)}
+.rev p{margin:6px 0 0;white-space:pre-wrap;word-break:break-word}
+@keyframes in{from{transform:translateX(70px);opacity:0}}
+.mut{color:var(--m)}.small{font-size:.8rem}.err{color:var(--r)}.g{color:var(--g)}
+.top{display:flex;justify-content:space-between;font-weight:700}
+#bar{height:8px;background:var(--p2);border-radius:4px;overflow:hidden}
+#bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--r),var(--a))}
+label{display:flex;align-items:center;gap:10px;margin:8px 0}
+label input{flex:1;padding:0}label b{min-width:2.5em;text-align:right}
+ul{list-style:none;padding:0;margin:0}li{padding:4px 0}
+li.me{color:var(--a);font-weight:700}
+#sb{position:fixed;top:8px;right:8px;width:190px;background:var(--p);border-radius:12px;padding:8px 12px;font-size:.85rem;z-index:5}
+#sb h3{margin:0 0 4px;font-size:.9rem}#sb li{padding:2px 0}
+.sg{display:block;width:100%;text-align:left;margin:2px 0}
+#rv img{width:100%;border-radius:8px}#rv a{color:var(--a)}
+#cf{position:fixed;inset:0;pointer-events:none;z-index:9}
+.podium{display:flex;align-items:flex-end;gap:8px;margin:16px 0}
+.pod{flex:1;text-align:center;background:var(--p2);border-radius:8px 8px 0 0;padding:8px 4px;font-size:1.1rem}
+@media(min-width:761px){main{max-width:860px;padding-right:214px}}
+@media(max-width:760px){#sb{position:static;width:auto;margin:8px 16px 0}}
+</style>
+</head>
+<body>
+<canvas id="cf"></canvas>
+<aside id="sb" hidden><h3>🏅 Skor Tablosu</h3><ul id="sl"></ul></aside>
+<main>
+  <!-- Ana ekran -->
+  <section id="home">
+    <h1>🎮 Steam Yorumundan Oyunu Tahmin Et</h1>
+    <p class="mut">Gerçek Steam yorumlarına bak, oyunu ne kadar az yorumla bilirsen o kadar çok puan kazan!</p>
+    <input id="nick" maxlength="14" placeholder="Takma adın">
+    <button id="mk" class="pri">Oda Kur</button>
+    <div class="row"><input id="code" maxlength="5" placeholder="ODA KODU" style="text-transform:uppercase"><button id="jn">Katıl</button></div>
+    <button id="pr">Pratik Modu (tek kişilik)</button>
+    <p id="err" class="err"></p>
+  </section>
+  <!-- Lobi -->
+  <section id="lobby" hidden>
+    <h2>Lobi — <span id="lc"></span></h2>
+    <div class="card"><ul id="pl"></ul></div>
+    <div class="card">
+      <label>Yorum sayısı<input type="range" id="sn" min="1" max="10"><b></b></label>
+      <label>Tur sayısı<input type="range" id="sr" min="1" max="20"><b></b></label>
+      <label>Süre (sn)<input type="range" id="stm" min="30" max="120" step="5"><b></b></label>
+      <small class="mut">Yorumlar her 10 sn'de bir açılır. Ayarları sadece host değiştirir.</small>
+    </div>
+    <p id="lm" class="err"></p>
+    <button id="rd">Hazırım</button><button id="st" class="pri">Başlat</button><button id="lv">Çık</button>
+  </section>
+  <!-- Oyun -->
+  <section id="game" hidden>
+    <div class="top"><span id="rn"></span><span id="tl"></span></div>
+    <div id="bar"><i></i></div>
+    <p id="st2" class="mut"></p>
+    <div id="revs"></div>
+    <div id="inp">
+      <div class="row"><input id="g" placeholder="Oyunun adı…" autocomplete="off"><button id="gb" class="pri">Tahmin</button></div>
+      <div id="sug"></div>
+    </div>
+    <p id="fb"></p>
+    <div id="rv" hidden></div>
+  </section>
+  <!-- Final -->
+  <section id="end" hidden>
+    <h2>🏆 Maç Bitti</h2>
+    <div class="podium" id="pd"></div>
+    <div class="card"><ul id="al"></ul></div>
+    <button id="pa" class="pri">Tekrar Oyna</button><span id="pw" class="mut">Host yeni maçı başlatabilir…</span>
+    <button id="lv2">Çık</button>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+'use strict';
+/* ================= Yardımcılar ================= */
+const $ = s => document.querySelector(s);
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const PFX = 'steamtahmin-';
+// CORS için yedekli proxy zinciri. 1) Aynı alan adı: Netlify _redirects kuralı (/steam/* → Steam), en güvenilir yol.
+// 2-4) Halka açık proxy'ler (kararsız olabilir). Doğrudan istek eklenmedi: Steam CORS başlığı göndermiyor.
+const PROXY = [
+  u => { const j = JSON.parse(decodeURIComponent(u.split('input_json=')[1])); return `/.netlify/functions/steam?id=${j.appid}&language=${j.languages[0]}`; }, // Netlify fonksiyonu
+  u => u.replace('https://api.steampowered.com', '/api'), // Netlify _redirects kuralı
+  u => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u),
+  u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+  u => 'https://corsproxy.io/?url=' + encodeURIComponent(u)
+];
+let pi = 0; // en son çalışan proxy'nin indeksi (sonraki isteklerde ilk o denenir)
+// Türkçe karakter + büyük/küçük harf duyarsız normalleştirme
+const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, ' ').trim();
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const rc = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
+function lev(a, b) { // Levenshtein mesafesi
+  const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } }
+  return d[b.length];
+}
+
+/* ================= Oyun havuzu: appid|Ad|alternatif adlar (;) ================= */
+const RAW = `730|Counter-Strike 2|CS2;CSGO;Counter Strike Global Offensive
+570|Dota 2
+440|Team Fortress 2|TF2
+578080|PUBG: BATTLEGROUNDS|PUBG
+1172470|Apex Legends|Apex
+252490|Rust
+271590|Grand Theft Auto V|GTA 5;GTA V;GTA5
+1174180|Red Dead Redemption 2|RDR2
+1091500|Cyberpunk 2077
+292030|The Witcher 3: Wild Hunt|Witcher 3
+1245620|Elden Ring
+1086940|Baldur's Gate 3|BG3
+105600|Terraria
+413150|Stardew Valley
+1145360|Hades
+1145350|Hades II|Hades 2
+892970|Valheim
+548430|Deep Rock Galactic|DRG
+381210|Dead by Daylight|DBD
+322330|Don't Starve Together|DST
+219740|Don't Starve
+227300|Euro Truck Simulator 2|ETS2
+289070|Sid Meier's Civilization VI|Civilization 6;Civ 6
+8930|Sid Meier's Civilization V|Civilization 5;Civ 5
+236390|War Thunder
+1229490|ULTRAKILL
+391540|Undertale
+367520|Hollow Knight
+1030300|Hollow Knight: Silksong|Silksong
+504230|Celeste
+646570|Slay the Spire
+1794680|Vampire Survivors
+1426210|It Takes Two
+620|Portal 2
+400|Portal
+70|Half-Life
+220|Half-Life 2
+550|Left 4 Dead 2|L4D2
+4000|Garry's Mod|GMod
+281990|Stellaris
+394360|Hearts of Iron IV|HOI4
+236850|Europa Universalis IV|EU4
+1158310|Crusader Kings III|CK3
+255710|Cities: Skylines
+294100|RimWorld
+244210|Assetto Corsa
+346110|ARK: Survival Evolved|ARK
+1966720|Lethal Company
+1623730|Palworld
+1284210|Guild Wars 2|GW2
+359550|Tom Clancy's Rainbow Six Siege|Rainbow Six Siege;R6 Siege;R6
+1085660|Destiny 2
+304930|Unturned
+238960|Path of Exile|PoE
+211820|Starbound
+108600|Project Zomboid
+440900|Conan Exiles
+242760|The Forest
+1326470|Sons of the Forest
+275850|No Man's Sky
+1599340|Lost Ark
+39210|FINAL FANTASY XIV Online|FF14;FFXIV
+489830|The Elder Scrolls V: Skyrim Special Edition|Skyrim
+377160|Fallout 4
+22380|Fallout: New Vegas
+1151640|Horizon Zero Dawn
+1593500|God of War
+1888930|The Last of Us Part I|TLOU
+1817070|Marvel's Spider-Man Remastered|Spider-Man
+1196590|Resident Evil Village|RE Village
+883710|Resident Evil 2|RE2
+418370|Resident Evil 7: Biohazard|RE7
+2050650|Resident Evil 4|RE4
+374320|DARK SOULS III|Dark Souls 3
+570940|DARK SOULS: REMASTERED|Dark Souls
+814380|Sekiro: Shadows Die Twice|Sekiro
+1868140|Dave the Diver
+218620|PAYDAY 2
+1272080|PAYDAY 3
+1517290|Battlefield 2042
+1238810|Battlefield V|Battlefield 5
+1238840|Battlefield 1
+1222670|The Sims 4
+1240440|Halo Infinite
+976730|Halo: The Master Chief Collection|Halo MCC
+1621690|Core Keeper
+427520|Factorio
+526870|Satisfactory
+233860|Kenshi
+1172620|Sea of Thieves
+1097150|Fall Guys
+945360|Among Us
+1203220|NARAKA: BLADEPOINT|Naraka
+1888160|ARMORED CORE VI FIRES OF RUBICON|Armored Core 6
+1332010|Stray
+1850570|DEATH STRANDING DIRECTOR'S CUT|Death Stranding
+1627720|Lies of P
+1942280|Brotato
+1203620|Enshrouded
+2358720|Black Myth: Wukong|Black Myth Wukong
+1446780|MONSTER HUNTER RISE|Monster Hunter Rise
+582010|Monster Hunter: World|MHW
+2246340|Monster Hunter Wilds
+2215430|Ghost of Tsushima DIRECTOR'S CUT|Ghost of Tsushima
+264710|Subnautica
+848450|Subnautica: Below Zero
+268910|Cuphead
+1057090|Ori and the Will of the Wisps
+387290|Ori and the Blind Forest: Definitive Edition
+262060|Darkest Dungeon
+632360|Risk of Rain 2|RoR2
+1092790|Inscryption
+250900|The Binding of Isaac: Rebirth|Binding of Isaac
+311210|Call of Duty: Black Ops III|BO3;Black Ops 3
+2881650|Content Warning
+1366540|Dyson Sphere Program
+1250410|Microsoft Flight Simulator|Flight Simulator 2020;MSFS
+1551360|Forza Horizon 5
+1222140|Detroit: Become Human
+2183900|Warhammer 40,000: Space Marine 2|Space Marine 2
+1142710|Total War: WARHAMMER III|Total War Warhammer 3
+552500|Warhammer: Vermintide 2|Vermintide 2
+393380|Squad
+686810|Hell Let Loose
+1771300|Kingdom Come: Deliverance II|KCD2
+379430|Kingdom Come: Deliverance|KCD
+1313140|Cult of the Lamb
+524220|NieR:Automata|Nier Automata
+960090|Bloons TD 6|BTD6
+1544020|The Callisto Protocol
+1693980|Dead Space
+1659040|HITMAN World of Assassination|Hitman
+359320|Elite Dangerous
+2054970|Dragon's Dogma 2
+1568590|Goat Simulator 3
+265930|Goat Simulator
+990080|Hogwarts Legacy
+1172380|STAR WARS Jedi: Fallen Order|Jedi Fallen Order
+1774580|STAR WARS Jedi: Survivor|Jedi Survivor
+12120|Grand Theft Auto: San Andreas|GTA San Andreas
+20900|The Witcher: Enhanced Edition|Witcher 1
+20920|The Witcher 2: Assassins of Kings|Witcher 2
+49520|Borderlands 2
+8870|BioShock Infinite
+409710|BioShock Remastered|Bioshock
+208650|Batman: Arkham Knight
+200260|Batman: Arkham City
+203160|Tomb Raider
+750920|Shadow of the Tomb Raider
+1328670|Mass Effect Legendary Edition|Mass Effect
+435150|Divinity: Original Sin 2|Divinity 2
+812140|Assassin's Creed Odyssey
+582160|Assassin's Creed Origins
+239140|Dying Light
+534380|Dying Light 2 Stay Human|Dying Light 2
+477160|Human: Fall Flat
+322170|Geometry Dash
+674940|Stick Fight: The Game|Stick Fight
+2139460|Once Human
+1604030|V Rising
+2073850|THE FINALS|Finals
+1063730|New World`;
+const STOP = ['edition', 'definitive', 'remastered', 'director', 'with', 'from', 'that', 'this', 'game', 'your'];
+const GAMES = RAW.trim().split('\n').map(l => {
+  const [a, n, al] = l.split('|'), ks = new Set();
+  [n, ...(al ? al.split(';') : [])].forEach(x => [x, x.split(':')[0]].forEach(y => {
+    const k = norm(y); if (k) { ks.add(k); if (k.startsWith('the ')) ks.add(k.slice(4)); } }));
+  const w = [...new Set(norm(n).split(' '))].filter(x => x.length > 3 && !STOP.includes(x));
+  return { id: +a, name: n, keys: [...ks], re: w.length ? new RegExp('\\b(' + w.join('|') + ')\\b', 'gi') : null };
+});
+
+/* ================= Tahmin eşleştirme ================= */
+function isMatch(txt, g) {
+  const q = norm(txt); if (!q) return false;
+  const qs = q.replace(/ /g, ''), qd = q.replace(/\D/g, '');
+  return g.keys.some(k => {
+    if (k.replace(/\D/g, '') !== qd) return false; // rakamlar birebir tutmalı (Portal ≠ Portal 2)
+    const ks = k.replace(/ /g, '');
+    return lev(qs, ks) <= (ks.length < 5 ? 0 : ks.length < 9 ? 1 : 2);
+  });
+}
+
+/* ================= Steam yorumları ================= */
+async function sfetch(u) { // proxy yedekli fetch
+  for (let n = 0; n < PROXY.length; n++) {
+    const i = (pi + n) % PROXY.length;
+    try { const r = await fetch(PROXY[i](u), { signal: AbortSignal.timeout(7000) });
+      if (r.ok) { const j = await r.json(); if (j && j.success !== 0) { pi = i; return j; } } } catch (e) {}
+  }
+  throw new Error('steam');
+}
+// BBCode / HTML / link temizliği (metin sonra textContent ile basılır)
+const clean = s => s.replace(/\[\/?[a-z0-9*]+(=[^\]]*)?\]/gi, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/<[^>]*>/g, ' ')
+  .replace(/[\u2580-\u259f\u2800-\u28ff]+/g, ' ').replace(/\s+/g, ' ').trim();
+const hasName = (t, g) => { const n = ' ' + norm(t) + ' '; return g.keys.some(k => k.length > 2 && n.includes(' ' + k + ' ')); };
+async function getReviews(g, n) {
+  const pool = [];
+  for (const lang of ['turkish', 'english']) {
+    try {
+      // Yeni Steam API (eski /appreviews 22.10.2026'da kapandı): filter 1 = en yeni, purchase_type 1 = hepsi
+      const j = await sfetch('https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?input_json=' + encodeURIComponent(JSON.stringify({ appid: g.id, filter: 1, languages: [lang], num_per_page: 100, purchase_type: 1 })));
+      for (const r of j.reviews || []) {
+        const t = clean(r.review || '');
+        if (t.length < 40 || t.length > 500 || hasName(t, g)) continue; // kısa/uzun/adı geçen yorumları ele
+        pool.push({ t: g.re ? t.replace(g.re, '*****') : t, up: !!r.voted_up, v: r.votes_up || 0,
+          h: Math.round((r.author.playtime_at_review || r.author.playtime_forever || 0) / 60) });
+      }
+    } catch (e) {}
+    if (pool.length >= n) break; // Türkçe yeterliyse İngilizceye gerek yok
+  }
+  return pool.length >= n ? shuffle(pool).slice(0, n) : null;
+}
+
+/* ================= Durum ================= */
+let G, H, me = { id: '', nick: '' }, peer, conns = {}, hostConn, isHost = false, practice = false;
+let endAt = 0, curRound = 0, shownN = 0, cfd = false;
+const LIM = { n: [1, 10], rounds: [1, 20], time: [30, 120] };
+const sorted = () => G.players.slice().sort((a, b) => b.score - a.score);
+const show = id => { ['home', 'lobby', 'game', 'end'].forEach(s => $('#' + s).hidden = s !== id); $('#sb').hidden = id !== 'game'; };
+
+/* ================= HOST (oyun otoritesi) ================= */
+function host(pr) {
+  isHost = true; practice = pr; me = { id: 'host', nick: nick() };
+  G = { phase: 'lobby', code: pr ? '' : rc(), set: { n: 5, rounds: 5, time: 60 }, players: [], no: 0, round: null, rev: null, msg: '' };
+  H = { used: new Set() };
+  addPlayer('host', me.nick);
+  if (!pr) openPeer();
+  render();
+}
+function openPeer() {
+  peer = new Peer(PFX + G.code);
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') { G.code = rc(); peer.destroy(); openPeer(); render(); } // kod doluysa yenisini dene
+    else leave('Bağlantı hatası: ' + e.type);
+  });
+  peer.on('connection', c => {
+    c.on('open', () => { if (G.phase !== 'lobby') { c.send({ t: 'err', m: 'Oyun zaten başladı.' }); setTimeout(() => c.close(), 300); } });
+    c.on('data', m => {
+      if (m.t === 'join' && !conns[c.peer] && G.phase === 'lobby') { conns[c.peer] = c; addPlayer(c.peer, m.nick); push(); }
+      else if (conns[c.peer]) onMsg(c.peer, m);
+    });
+    c.on('close', () => { if (conns[c.peer]) { delete conns[c.peer]; dropPlayer(c.peer); } }); // ayrılan oyuncu listeden düşer
+  });
+}
+function addPlayer(id, nk) {
+  nk = String(nk || 'Oyuncu').slice(0, 14); let n = nk, i = 2;
+  while (G.players.some(p => p.nick === n)) n = nk + i++;
+  G.players.push({ id, nick: n, ready: false, score: 0, gain: 0, tries: 0, done: false });
+}
+function dropPlayer(id) {
+  G.players = G.players.filter(p => p.id !== id); push();
+  if (G.phase === 'round' && G.players.every(x => x.done)) endRound();
+}
+function push() { // durumu herkese yayınla + yerelde çiz
+  if (G.round && G.phase === 'round') G.round.left = Math.max(0, H.t0 + H.dur - Date.now());
+  for (const c of Object.values(conns)) c.open && c.send({ t: 'g', g: G });
+  render();
+}
+const tell = (id, m) => id === 'host' ? onFb(m) : conns[id] && conns[id].send(m);
+function onMsg(id, m) {
+  const p = G.players.find(x => x.id === id); if (!p) return;
+  if (m.t === 'ready' && G.phase === 'lobby') { p.ready = !!m.v; push(); }
+  else if (m.t === 'guess') guess(id, String(m.g).slice(0, 60));
+}
+function setSet(k, v) {
+  if (!isHost || G.phase !== 'lobby') return;
+  G.set[k] = Math.min(LIM[k][1], Math.max(LIM[k][0], +v || LIM[k][0])); push();
+}
+function startMatch() {
+  if (!isHost) return;
+  G.players.forEach(p => { p.score = 0; p.gain = 0; }); G.no = 0; H.used = new Set(); nextRound();
+}
+async function nextRound() {
+  if (G.no >= G.set.rounds) return finish();
+  G.phase = 'loading'; G.round = null; G.rev = null; G.msg = 'Oyun ve yorumlar hazırlanıyor…'; push();
+  let g, revs = null;
+  for (let i = 0; i < 6 && !revs; i++) {
+    const free = GAMES.filter(x => !H.used.has(x.id)); if (!free.length) break;
+    g = free[Math.random() * free.length | 0]; H.used.add(g.id); // aynı maçta tekrar etmesin
+    revs = await getReviews(g, G.set.n);
+    if (!G || G.phase !== 'loading') return; // oda kapandıysa bırak
+    if (!revs) { G.msg = 'Yeterli yorum yok ya da Steam yanıt vermedi, başka oyun deneniyor…'; push(); }
+  }
+  if (!revs) { G.phase = 'lobby'; G.msg = 'Steam yorumları alınamadı. Netlify kullanıyorsan _redirects dosyasının index.html ile aynı klasörde yüklü olduğunu kontrol et.'; push(); return; }
+  startRound(g, revs);
+}
+function startRound(g, revs) {
+  H.g = g; H.revs = revs; H.k = Math.min(revs.length, G.set.n, Math.ceil(G.set.time / 10));
+  H.dur = G.set.time * 1000; H.t0 = Date.now();
+  G.no++; G.phase = 'round'; G.msg = '';
+  G.players.forEach(p => { p.tries = 0; p.done = false; p.gain = 0; });
+  G.round = { no: G.no, dur: H.dur, k: H.k, shown: 1, revs: [revs[0]], left: H.dur };
+  clearInterval(H.tm); H.tm = setInterval(tick, 250); push();
+}
+function tick() { // her 10 sn'de yeni yorum aç, süre bitince turu kapat
+  const e = Date.now() - H.t0, sh = Math.min(H.k, 1 + Math.floor(e / 10000));
+  if (sh > G.round.shown) { G.round.shown = sh; G.round.revs = H.revs.slice(0, sh); push(); }
+  if (e >= H.dur) endRound();
+}
+function guess(id, txt) {
+  const p = G.players.find(x => x.id === id); if (!p || G.phase !== 'round' || p.done) return;
+  if (isMatch(txt, H.g)) {
+    const left = Math.max(0, H.t0 + H.dur - Date.now());
+    const pts = Math.max(200, 1000 - (G.round.shown - 1) * 100) + Math.round(300 * left / H.dur); // yorum puanı + hız bonusu
+    p.score += pts; p.gain = pts; p.done = true; tell(id, { t: 'fb', ok: 1, pts });
+  } else { p.tries++; if (p.tries >= 3) p.done = true; tell(id, { t: 'fb', ok: 0, left: 3 - p.tries }); }
+  push(); if (G.players.every(x => x.done)) endRound();
+}
+function endRound() {
+  clearInterval(H.tm); G.phase = 'reveal'; G.rev = { id: H.g.id, name: H.g.name }; push();
+  H.nx = setTimeout(nextRound, 5000);
+}
+function finish() { G.phase = 'end'; push(); }
+
+/* ================= İSTEMCİ ================= */
+const nick = () => ($('#nick').value.trim() || 'Oyuncu' + (Math.random() * 900 + 100 | 0)).slice(0, 14);
+function join() {
+  const code = $('#code').value.trim().toUpperCase(), nk = nick();
+  if (code.length < 4) return err('Oda kodunu gir.');
+  err('Bağlanılıyor…');
+  peer = new Peer();
+  const to = setTimeout(() => leave('Bağlantı zaman aşımına uğradı.'), 12000);
+  peer.on('error', e => { clearTimeout(to); leave(e.type === 'peer-unavailable' ? 'Oda bulunamadı.' : 'Bağlantı hatası: ' + e.type); });
+  peer.on('open', id => {
+    me = { id, nick: nk };
+    const c = peer.connect(PFX + code, { reliable: true });
+    c.on('open', () => { clearTimeout(to); hostConn = c; c.send({ t: 'join', nick: nk }); });
+    c.on('data', m => { if (m.t === 'g') { G = m.g; render(); } else if (m.t === 'fb') onFb(m); else if (m.t === 'err') leave(m.m); });
+    c.on('close', () => { if (hostConn) leave('Host odadan ayrıldı, oyun bitti.'); }); // host giderse oyun biter
+  });
+}
+const send = m => isHost ? onMsg('host', m) : hostConn && hostConn.send(m);
+function leave(msg) {
+  hostConn = null; if (H) { clearInterval(H.tm); clearTimeout(H.nx); }
+  try { peer && peer.destroy(); } catch (e) {}
+  peer = null; conns = {}; G = null; H = null; isHost = false; err(msg || ''); show('home');
+}
+const err = m => $('#err').textContent = m || '';
+
+/* ================= Çizim ================= */
+function render() {
+  if (!G) return;
+  const ph = G.phase;
+  if (ph === 'round' && G.round) endAt = Date.now() + G.round.left;
+  show(ph === 'lobby' ? 'lobby' : ph === 'end' ? 'end' : 'game');
+  if (ph !== 'end') cfd = false;
+  if (ph === 'lobby') rLobby(); else if (ph === 'end') rEnd(); else rGame();
+  rScore();
+}
+function rLobby() {
+  const mp = G.players.find(p => p.id === me.id) || {};
+  $('#lc').textContent = practice ? 'Pratik modu' : 'Oda kodu: ' + G.code;
+  const ul = $('#pl'); ul.textContent = '';
+  G.players.forEach(p => { const li = el('li', p.id === me.id ? 'me' : '', p.nick + (p.id === 'host' ? ' 👑' : ''));
+    li.append(el('span', 'g', p.ready || p.id === 'host' ? '  ✔ hazır' : '')); ul.append(li); });
+  [['sn', 'n'], ['sr', 'rounds'], ['stm', 'time']].forEach(([id, k]) => { // ayarlar herkese canlı senkron
+    const i = $('#' + id); i.disabled = !isHost;
+    if (document.activeElement !== i) i.value = G.set[k];
+    i.nextElementSibling.textContent = G.set[k];
+  });
+  $('#rd').hidden = isHost; $('#rd').textContent = mp.ready ? 'Hazır değilim' : 'Hazırım';
+  $('#st').hidden = !isHost; $('#st').disabled = !G.players.every(p => p.ready || p.id === 'host');
+  $('#lm').textContent = G.msg || '';
+}
+const card = r => { // yorum kartı (oyun adını ele vermez)
+  const c = el('div', 'rev ' + (r.up ? 'up' : 'dn'));
+  c.append(el('div', 'mut small', `${r.up ? '👍 Tavsiye ediyorum' : '👎 Tavsiye etmiyorum'} · ⏱ ${r.h} saat oynadı · ${r.v} kişi faydalı buldu`), el('p', '', r.t));
+  return c;
+};
+function rGame() {
+  const r = G.round, ph = G.phase, mp = G.players.find(p => p.id === me.id) || {};
+  $('#rn').textContent = `Tur ${Math.min(G.set.rounds, G.no + (ph === 'loading' ? 1 : 0))}/${G.set.rounds}`;
+  const box = $('#revs');
+  if (!r || r.no !== curRound) { curRound = r ? r.no : 0; box.textContent = ''; shownN = 0; $('#fb').textContent = ''; }
+  if (r) for (; shownN < r.revs.length; shownN++) box.append(card(r.revs[shownN])); // sadece yeni yorum eklenir (kayarak gelir)
+  $('#st2').textContent = ph === 'loading' ? G.msg : ph === 'round'
+    ? `Yorum ${r.shown}/${r.k} · şimdi bilirsen ${Math.max(200, 1000 - (r.shown - 1) * 100)} puan + hız bonusu` : 'Tur bitti!';
+  $('#inp').hidden = !(ph === 'round' && !mp.done);
+  if (ph !== 'round') { $('#bar i').style.width = '0'; $('#tl').textContent = ''; }
+  const rv = $('#rv'); rv.hidden = ph !== 'reveal';
+  if (ph === 'reveal') {
+    rv.textContent = '';
+    const img = el('img'); img.alt = ''; img.onerror = () => img.remove();
+    img.src = `https://cdn.cloudflare.steamstatic.com/steam/apps/${G.rev.id}/header.jpg`;
+    const a = el('a', '', 'Steam sayfasını aç ↗'); a.href = 'https://store.steampowered.com/app/' + G.rev.id; a.target = '_blank'; a.rel = 'noopener';
+    rv.append(el('div', 'mut small', 'Doğru cevap'), el('h2', '', G.rev.name), img, el('div', '', ''), a);
+    G.players.slice().sort((x, y) => y.gain - x.gain).forEach(p => rv.append(el('div', p.id === me.id ? 'me' : '', `${p.nick}: ${p.gain ? '+' + p.gain : '0'} puan`)));
+    rv.append(el('small', 'mut', '5 sn sonra sonraki tur…'));
+  }
+}
+function rScore() {
+  const ol = $('#sl'); ol.textContent = '';
+  sorted().forEach((p, i) => { const li = el('li', p.id === me.id ? 'me' : '', `${i + 1}. ${p.nick}: ${p.score}`);
+    if (G.phase !== 'lobby' && p.gain) li.append(el('span', 'g', ' +' + p.gain)); ol.append(li); });
+}
+function rEnd() {
+  const s = sorted(), pd = $('#pd'); pd.textContent = '';
+  [1, 0, 2].forEach(i => { const p = s[i]; if (!p) return; // podyum sırası: 2. 1. 3.
+    const d = el('div', 'pod'); d.style.height = [150, 110, 90][i] + 'px';
+    d.append(el('div', '', ['🥇', '🥈', '🥉'][i]), el('b', '', p.nick), el('div', '', p.score)); pd.append(d); });
+  const ul = $('#al'); ul.textContent = '';
+  s.forEach((p, i) => ul.append(el('li', p.id === me.id ? 'me' : '', `${i + 1}. ${p.nick} — ${p.score} puan`)));
+  $('#pa').hidden = !isHost; $('#pw').hidden = isHost;
+  if (!cfd) { cfd = true; confetti(); }
+}
+function onFb(m) {
+  $('#fb').textContent = m.ok ? `✅ Doğru! +${m.pts} puan` : m.left > 0 ? `❌ Yanlış. Kalan hak: ${m.left}` : '❌ Hakların bitti, diğerleri bekleniyor…';
+  if (m.ok) confetti();
+}
+function confetti() {
+  const c = $('#cf'), x = c.getContext('2d'); c.width = innerWidth; c.height = innerHeight;
+  const P = Array.from({ length: 120 }, () => ({ x: innerWidth / 2, y: innerHeight / 2, vx: (Math.random() - .5) * 14, vy: Math.random() * -14 - 2, s: 4 + Math.random() * 6, c: `hsl(${Math.random() * 360},90%,60%)` }));
+  let f = 0;
+  (function a() { x.clearRect(0, 0, c.width, c.height);
+    P.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += .35; x.fillStyle = p.c; x.fillRect(p.x, p.y, p.s, p.s); });
+    if (++f < 110) requestAnimationFrame(a); else x.clearRect(0, 0, c.width, c.height); })();
+}
+
+/* ================= Olaylar ================= */
+$('#mk').onclick = () => host(false);
+$('#pr').onclick = () => host(true);
+$('#jn').onclick = join;
+$('#lv').onclick = $('#lv2').onclick = () => leave();
+$('#rd').onclick = () => send({ t: 'ready', v: !(G.players.find(p => p.id === me.id) || {}).ready });
+$('#st').onclick = $('#pa').onclick = startMatch;
+[['sn', 'n'], ['sr', 'rounds'], ['stm', 'time']].forEach(([id, k]) => {
+  const i = $('#' + id); i.oninput = () => i.nextElementSibling.textContent = i.value; i.onchange = () => setSet(k, i.value);
+});
+const submit = () => { const v = $('#g').value.trim(); if (!v) return; send({ t: 'guess', g: v }); $('#g').value = ''; $('#sug').textContent = ''; };
+$('#gb').onclick = submit;
+$('#g').onkeydown = e => { if (e.key === 'Enter') submit(); };
+$('#g').oninput = e => { // otomatik tamamlama
+  const q = norm(e.target.value), s = $('#sug'); s.textContent = ''; if (q.length < 2) return;
+  GAMES.filter(g => g.keys.some(k => k.includes(q))).slice(0, 6).forEach(g => {
+    const b = el('button', 'sg', g.name); b.onpointerdown = ev => { ev.preventDefault(); $('#g').value = g.name; s.textContent = ''; }; s.append(b); });
+};
+// Geri sayım çubuğu (her istemcide yerel)
+setInterval(() => {
+  if (!G || G.phase !== 'round' || !G.round) return;
+  const l = Math.max(0, endAt - Date.now());
+  $('#bar i').style.width = l / G.round.dur * 100 + '%'; $('#tl').textContent = Math.ceil(l / 1000) + ' sn';
+}, 100);
+</script>
+</body>
+</html>
