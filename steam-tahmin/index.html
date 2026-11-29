@@ -320,7 +320,7 @@ async function getReviews(g, n) {
     try {
       // Yeni Steam API (eski /appreviews 22.10.2026'da kapandı): filter 1 = en yeni, purchase_type 1 = hepsi
       const j = await sfetch('https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?input_json=' + encodeURIComponent(JSON.stringify({ appid: g.id, filter: 1, languages: [lang], num_per_page: 100, purchase_type: 1 })));
-      for (const r of j.reviews || []) {
+      for (const r of (j.response || j).reviews || []) { // yeni API yanıtı {response:{reviews:[…]}} biçiminde
         const t = clean(r.review || '');
         if (t.length < 40 || t.length > 500 || hasName(t, g)) continue; // kısa/uzun/adı geçen yorumları ele
         pool.push({ t: g.re ? t.replace(g.re, '*****') : t, up: !!r.voted_up, v: r.votes_up || 0,
