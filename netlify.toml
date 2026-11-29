@@ -1,0 +1,9 @@
+# The site lives in the steam-tahmin/ subfolder: a static index.html plus one
+# Netlify Function. There is no package.json and no build step.
+[build]
+  base = "steam-tahmin"
+  publish = "."     # relative to base -> steam-tahmin/
+  command = ""
+
+[functions]
+  directory = "netlify/functions"   # relative to base -> steam-tahmin/netlify/functions
